@@ -41,7 +41,7 @@ export const clientAuth = getAuth(app);
 
 if (process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATOR === 'true') {
   const host = process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_HOST || '127.0.0.1';
-  connectAuthEmulator(clientAuth, `http://${host}:9099`, { disableWarnings: true });
+  connectAuthEmulator(clientAuth, `http://${host}:9299`, { disableWarnings: true });
 }
 
 // The session cookie is the real credential; keep the client session local only.

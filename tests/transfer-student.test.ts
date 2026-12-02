@@ -18,7 +18,7 @@ import {
 } from '@/lib/actions/transfer-student';
 
 const PROJECT_ID = 'ilmtrack-admin-test';
-const EMULATOR = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
+const EMULATOR = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8280';
 process.env.FIRESTORE_EMULATOR_HOST = EMULATOR;
 
 const app = initializeApp({ projectId: PROJECT_ID }, `transfer-${Date.now()}`);

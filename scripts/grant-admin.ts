@@ -20,7 +20,7 @@ const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
 
 if (useEmulator) {
   process.env.FIREBASE_AUTH_EMULATOR_HOST ||=
-    `${process.env.FIREBASE_EMULATOR_HOST || '127.0.0.1'}:9099`;
+    `${process.env.FIREBASE_EMULATOR_HOST || '127.0.0.1'}:9299`;
   initializeApp({ projectId: projectId || 'ilmtrack-admin-local' });
 } else {
   const keyPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;

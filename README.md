@@ -318,7 +318,7 @@ its rules, Cloud Functions and demo data. See "Running locally" in
 
 ```bash
 # in ../ilmTrack
-npm run emulators     # terminal 1: Auth, Firestore, Functions (UI on :4000)
+npm run emulators     # terminal 1: Auth, Firestore, Functions (UI on :4200)
 npm run seed:demo     # load the demo school (first run, or to reset)
 
 # here

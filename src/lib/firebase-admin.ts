@@ -28,8 +28,8 @@ function createApp(): App {
   if (isEmulator()) {
     const host = process.env.FIREBASE_EMULATOR_HOST || '127.0.0.1';
     // The Admin SDK reads these env vars when it opens a connection.
-    process.env.FIRESTORE_EMULATOR_HOST ||= `${host}:8080`;
-    process.env.FIREBASE_AUTH_EMULATOR_HOST ||= `${host}:9099`;
+    process.env.FIRESTORE_EMULATOR_HOST ||= `${host}:8280`;
+    process.env.FIREBASE_AUTH_EMULATOR_HOST ||= `${host}:9299`;
     // No real credential is needed or wanted against the emulator.
     return initializeApp({ projectId: projectId || 'ilmtrack-admin-local' });
   }

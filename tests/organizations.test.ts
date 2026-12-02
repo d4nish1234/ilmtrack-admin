@@ -14,7 +14,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Timestamp } from 'firebase-admin/firestore';
 
 const PROJECT_ID = 'ilmtrack-admin-test';
-const EMULATOR = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
+const EMULATOR = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8280';
 process.env.FIRESTORE_EMULATOR_HOST = EMULATOR;
 process.env.FIREBASE_USE_EMULATOR = 'true';
 process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = PROJECT_ID;
