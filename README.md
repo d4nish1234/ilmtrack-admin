@@ -330,8 +330,9 @@ npm run dev:local     # the console, pointed at those emulators
 production for `npm run dev`, and a production build never sees them.
 
 Sign in as `admin@example.com` (super-admin), `maryam.siddiqui@example.com`
-(org admin) or any seeded teacher. Every password is `demo1234`. The full cast
-prints when you seed.
+or `orgadmin@example.com` (org admins of the two seeded schools), or any seeded
+teacher, such as `teacher@example.com`. Every password is `demo1234`. The full
+cast prints when you seed.
 
 The console's tests use their own project (`ilmtrack-admin-test`), so they can
 run against this same emulator without touching the demo data.
