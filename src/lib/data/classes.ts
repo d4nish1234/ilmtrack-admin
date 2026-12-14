@@ -1,7 +1,8 @@
 import 'server-only';
 
+import { cache } from 'react';
 import { getAdminDb } from '@/lib/firebase-admin';
-import type { Class, Student, User } from '@/types';
+import type { Class, Organization, Student, User } from '@/types';
 import type { Session } from '@/lib/auth/session';
 
 /**
@@ -120,12 +121,39 @@ export async function visibleClassDocs(session: Session): Promise<Class[]> {
  * answer with notFound(): a teacher probing another teacher's class id must
  * not be able to tell "forbidden" apart from "does not exist".
  */
-export async function getVisibleClass(session: Session, classId: string): Promise<Class | null> {
+export const getVisibleClass = cache(async function getVisibleClass(
+  session: Session,
+  classId: string
+): Promise<Class | null> {
   const snap = await getAdminDb().collection('classes').doc(classId).get();
   if (!snap.exists) return null;
 
   const cls = { ...(snap.data() as Class), id: snap.id };
   return canSeeClass(session, cls) ? cls : null;
+});
+// Cached per request: the class layout, its page and the data layer all ask
+// for the same class while rendering one response. getSession() is cached
+// too, so the session argument is the same object each time.
+
+/** How the caller is attached to a class, for labels. Null for a super-admin looking in. */
+export type ClassRelation = 'owner' | 'co-teacher' | 'org-admin' | null;
+
+export function classRelation(session: Session, cls: Pick<Class, 'teacherId' | 'admins' | 'orgId'>): ClassRelation {
+  if (cls.teacherId === session.uid) return 'owner';
+  if ((cls.admins || []).some((a) => a.userId === session.uid && a.inviteStatus === 'accepted')) return 'co-teacher';
+  if (cls.orgId && session.orgIds.includes(cls.orgId)) return 'org-admin';
+  return null;
+}
+
+/**
+ * Whether to offer the student import for this class. Mirrors who the
+ * importStudents Cloud Function in ilmTrack allows (owner, accepted
+ * co-teacher, the class's org admins). This only hides the button: the
+ * function decides. A super-admin who is none of those gets no button,
+ * because the function would refuse them too.
+ */
+export function mayImportInto(session: Session, cls: Pick<Class, 'teacherId' | 'admins' | 'orgId'>): boolean {
+  return classRelation(session, cls) !== null;
 }
 
 /** A class as it appears in the header picker. */
@@ -150,6 +178,8 @@ export interface ClassRow {
   ownerEmail: string;
   studentCount: number;
   coTeacherCount: number;
+  orgName: string | null;
+  relation: ClassRelation;
 }
 
 function displayName(user: User | undefined, fallback: string): string {
@@ -177,7 +207,15 @@ export async function listClasses(session: Session): Promise<ClassRow[]> {
   // Already scoped, so the owner lookup below never fetches a user this
   // caller has no business seeing.
   const classes = await visibleClassDocs(session);
-  const owners = await loadUsers(classes.map((c) => c.teacherId));
+  const orgIds = [...new Set(classes.map((c) => c.orgId).filter((id): id is string => Boolean(id)))];
+  const db = getAdminDb();
+  const [owners, orgSnaps] = await Promise.all([
+    loadUsers(classes.map((c) => c.teacherId)),
+    orgIds.length ? db.getAll(...orgIds.map((id) => db.collection('organizations').doc(id))) : Promise.resolve([]),
+  ]);
+  const orgNames = new Map(
+    orgSnaps.filter((s) => s.exists).map((s) => [s.id, (s.data() as Organization).name])
+  );
 
   const rows = classes.map((c) => ({
     id: c.id,
@@ -188,6 +226,8 @@ export async function listClasses(session: Session): Promise<ClassRow[]> {
     ownerEmail: owners.get(c.teacherId)?.email ?? '—',
     studentCount: c.studentCount ?? 0,
     coTeacherCount: (c.admins || []).length,
+    orgName: c.orgId ? (orgNames.get(c.orgId) ?? null) : null,
+    relation: classRelation(session, c),
   }));
 
   rows.sort((a, b) => a.name.localeCompare(b.name));
@@ -205,43 +245,28 @@ export interface CoTeacherRow {
   orphanedUid: boolean;
 }
 
-export interface ClassDetail {
+export interface StudentRow {
   id: string;
   name: string;
-  description?: string;
-  owner: { uid: string; name: string; email: string };
-  coTeachers: CoTeacherRow[];
-  students: Array<{
-    id: string;
-    name: string;
-    parents: Array<{ name: string; email: string; inviteStatus: string }>;
-  }>;
+  parents: Array<{ name: string; email: string; inviteStatus: string }>;
 }
 
-export async function getClassDetail(
-  session: Session,
-  classId: string
-): Promise<ClassDetail | null> {
-  const db = getAdminDb();
+/** The Students tab: everyone in the class, with their parents. */
+export async function getClassStudents(session: Session, classId: string): Promise<StudentRow[] | null> {
+  const cls = await getVisibleClass(session, classId);
+  if (!cls) return null;
 
-  // Same visibility rule as the list — a narrower role gets a 404 here.
-  const data = await getVisibleClass(session, classId);
-  if (!data) return null;
-
-  const admins = data.admins || [];
-  const users = await loadUsers([
-    data.teacherId,
-    ...admins.map((a) => a.userId).filter((u): u is string => Boolean(u)),
-  ]);
-
-  const studentsSnap = await db
+  // Selects only what the tab shows. Note this reads students.classId, while
+  // the app's roster now reads `enrollments`; see docs/differences-from-app.md.
+  const snap = await getAdminDb()
     .collection('students')
     .where('classId', '==', classId)
+    .select('firstName', 'lastName', 'parents')
     .get();
 
-  const students = studentsSnap.docs
+  return snap.docs
     .map((d) => {
-      const s = d.data() as Student;
+      const s = d.data() as Pick<Student, 'firstName' | 'lastName' | 'parents'>;
       return {
         id: d.id,
         name: `${s.firstName ?? ''} ${s.lastName ?? ''}`.trim() || '(no name)',
@@ -253,15 +278,28 @@ export async function getClassDetail(
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+}
 
-  const owner = users.get(data.teacherId);
+export interface ClassTeachers {
+  owner: { uid: string; name: string; email: string };
+  coTeachers: CoTeacherRow[];
+}
+
+/** The Teachers tab: the owner and every co-teacher, with any broken links flagged. */
+export async function getClassTeachers(session: Session, classId: string): Promise<ClassTeachers | null> {
+  const cls = await getVisibleClass(session, classId);
+  if (!cls) return null;
+
+  const admins = cls.admins || [];
+  const users = await loadUsers([
+    cls.teacherId,
+    ...admins.map((a) => a.userId).filter((u): u is string => Boolean(u)),
+  ]);
+  const owner = users.get(cls.teacherId);
 
   return {
-    id: data.id,
-    name: data.name,
-    description: data.description,
     owner: {
-      uid: data.teacherId,
+      uid: cls.teacherId,
       name: displayName(owner, 'Unknown owner'),
       email: owner?.email ?? '—',
     },
@@ -277,6 +315,37 @@ export async function getClassDetail(
       // nothing. Unlink and re-link to repair. See todo.md #7 in ../ilmTrack.
       orphanedUid: Boolean(a.userId) && !users.has(a.userId!),
     })),
-    students,
+  };
+}
+
+/** The header every class tab shares. */
+export interface ClassHeader {
+  id: string;
+  name: string;
+  description?: string;
+  orgName: string | null;
+  ownerName: string;
+  studentCount: number;
+  mayImport: boolean;
+}
+
+export async function getClassHeader(session: Session, classId: string): Promise<ClassHeader | null> {
+  const cls = await getVisibleClass(session, classId);
+  if (!cls) return null;
+
+  const db = getAdminDb();
+  const [ownerSnap, orgSnap] = await Promise.all([
+    db.collection('users').doc(cls.teacherId).get(),
+    cls.orgId ? db.collection('organizations').doc(cls.orgId).get() : Promise.resolve(null),
+  ]);
+
+  return {
+    id: cls.id,
+    name: cls.name,
+    description: cls.description,
+    orgName: orgSnap?.exists ? (orgSnap.data() as Organization).name : null,
+    ownerName: displayName(ownerSnap.data() as User | undefined, 'Unknown owner'),
+    studentCount: cls.studentCount ?? 0,
+    mayImport: mayImportInto(session, cls),
   };
 }

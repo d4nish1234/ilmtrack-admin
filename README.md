@@ -1,28 +1,33 @@
 # ilmTrack Admin
 
-A small internal support console for [ilmTrack](../ilmTrack), with two
-audiences:
+The web side of [ilmTrack](../ilmTrack), for the jobs that are easier on a big
+screen. Everyone signs in with their ordinary ilmTrack account and lands on
+their classes. Each class has three tabs, Students, Reports and Teachers, plus
+an [import](#importing-students) for adding a whole class list from a CSV.
 
-- **Platform admins** see every class — owner, co-teachers, students and their
-  parents — and can link a registered teacher to any class as a co-teacher.
-  This exists because the mobile app gates "add co-teacher" on class ownership
-  ([`app/(teacher)/classes/[classId]/edit.tsx`](../ilmTrack/app/\(teacher\)/classes/\[classId\]/edit.tsx)),
-  so there was no way to help a teacher who needed access to someone else's class.
-- **Teachers** sign in with their ordinary ilmTrack account and get
-  [reports](#reports) for their own classes — the same attendance, homework and
-  per-student figures the app shows, on a screen big enough to read them, and
-  downloadable as CSV.
+- **Teachers** see the classes they own or co-teach: the roster and whether
+  each parent has joined, the same attendance, homework and per-student
+  [reports](#reports) the app shows (downloadable as CSV), and the import.
+- **School admins** (org admins) see every class in their school, and can
+  import students into any of them.
+- **Platform admins** see every class and every person, and can link a
+  registered teacher to any class as a co-teacher, unlink one, or move a
+  student between classes. The app gates "add co-teacher" on class ownership,
+  so there was no other way to help a teacher who needed access to someone
+  else's class.
 
-Read-only apart from the co-teacher link. Built to run locally.
+Adding students one at a time, homework, attendance and everything else stays
+in the app.
 
 ## How it fits with the mobile app
 
 - **Same Firebase project.** You sign in with your existing ilmTrack account.
 - **ilmTrack is the source of truth.** Every feature users rely on is built
-  in the app and its Cloud Functions. This console is a terminal onto that
-  for the super-admin: it reuses what ilmTrack does rather than building its
-  own behaviour, and it never changes the app's rules, functions or data
-  model. See `AGENTS.md` for the rule and its existing exceptions.
+  in the app and its Cloud Functions. This console reuses what ilmTrack does
+  rather than building its own behaviour, and does it the way the app does.
+  Where it deliberately differs, the difference is listed in
+  [`docs/differences-from-app.md`](docs/differences-from-app.md). See
+  `AGENTS.md` for the rule.
 - **Server-side access.** All data access happens through the Firebase Admin
   SDK, which bypasses security rules, so authorization is this app's own job,
   enforced by `requirePermission()` on every page and route.
@@ -106,6 +111,7 @@ drift apart. There are two ways in:
 | Role | Requires | Effect |
 | --- | --- | --- |
 | `super-admin` | Email in `ADMIN_EMAILS` **and** a `role` custom claim from `npm run grant` | Both checked on every request: removing an email locks that person out immediately, and the claim takes effect at next sign-in |
+| `org-admin` | A **verified** email **and** listed in an `organizations/{id}.memberUserIds` | Every class in their organization(s), plus their own |
 | `teacher` | A **verified** email **and** `users/{uid}.role == 'teacher'` in Firestore | No per-teacher setup. Access appears and disappears with their ilmTrack account |
 
 The teacher gate reads the token's `email_verified` claim rather than the user
@@ -117,8 +123,12 @@ Permissions live in one table, [`src/lib/auth/roles.ts`](src/lib/auth/roles.ts):
 
 ```ts
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  'super-admin': ['classes:read', 'classes:linkTeacher', 'teachers:read', 'reports:read'],
-  'teacher':     ['reports:read'],
+  'super-admin': ['classes:read', 'classes:linkTeacher', 'classes:unlinkTeacher', 'orgs:read',
+                  'orgs:manage', 'users:read', 'teachers:read', 'reports:read',
+                  'students:transfer', 'students:import'],
+  'org-admin':   ['classes:read', 'teachers:read', 'reports:read', 'students:transfer',
+                  'students:import', 'orgs:read'],
+  'teacher':     ['classes:read', 'reports:read', 'students:import'],
 };
 ```
 
@@ -145,8 +155,9 @@ org's classes):
 
 ## Reports
 
-`/reports?classId=…&from=YYYY-MM-DD&to=YYYY-MM-DD` renders one of three
-reports — Attendance, Homework, or a per-student Class summary — and offers
+`/classes/:classId/reports?kind=…&from=YYYY-MM-DD&to=YYYY-MM-DD` (the class's
+Reports tab) renders one of three reports — Class summary, Attendance or
+Homework — and offers
 the same rows as a CSV download from
 `GET /api/reports/:classId/:kind`.
 
@@ -158,14 +169,15 @@ report should see the same numbers. (It is hand-copied for the same reason
 `Timestamp` classes are different types.) Note that attendance is filtered on
 `date` and homework on `createdAt`; that asymmetry comes from the app.
 
-**All state lives in the URL.** The header class picker writes only `classId`
-and copies every other parameter through; the date form writes only `from` and
-`to` and copies `classId`. So switching class cannot disturb the dates, and
-changing dates cannot disturb the class — structurally, not by convention.
+**All state lives in the URL.** The class is in the path; the report switcher
+writes only `kind` and the date controls write only `from` and `to`, each
+copying the rest through. So switching report cannot disturb the dates, and
+changing dates cannot disturb the report — structurally, not by convention.
 The page canonicalizes the URL on first visit so the dates are always spelled
-out rather than implied.
+out rather than implied. The old `/reports?classId=…` address redirects here.
 
-The range defaults to the **last month**, and is capped at `MAX_RANGE_DAYS`.
+The range defaults to **this month so far**, the same default as the app's
+Reports screen, and is capped at `MAX_RANGE_DAYS`.
 
 ### Report indexes
 
@@ -190,6 +202,41 @@ indexes are not the app repo's business. Note that file is already not a full
 picture of the project: several indexes the app itself relies on (including
 `homework: studentId, teacherId, createdAt`) exist only in the project, so a
 `firebase deploy --only firestore:indexes` would offer to delete those too.
+
+## Importing students
+
+`/classes/:classId/import`, behind the **Import students** button on a class.
+For onboarding a school: the school's admin creates the classes in the app,
+then uploads each class's list here. One CSV per class, up to 200 students.
+
+1. **Download the template** (`student_first_name`, `student_last_name`,
+   `parent1_first_name`, `parent1_last_name`, `parent1_email`, and the same
+   three for an optional second parent). The same rules as the app's add
+   student form: names required, one or two parents, each with an email.
+2. **Upload it.** The browser reads the file
+   ([`src/lib/import/csv.ts`](src/lib/import/csv.ts)) and calls ilmTrack's
+   `importStudents` Cloud Function with `dryRun: true`. The function checks
+   every row and says what would happen: ready, already in the class
+   (skipped), or what needs fixing. Nothing is saved.
+3. **Confirm.** A dialog says how many invite emails will go out, and warns
+   when that's more than `INVITE_EMAILS_PER_DAY` (100, the Resend free plan).
+   The function then writes each student exactly as the app's
+   `createStudent()` does: the student, an invite per parent (which emails
+   them) and an enrolment.
+
+**The console only reads the file.** The function, called from the browser as
+the signed-in teacher, decides who may import (the class owner, accepted
+co-teachers and the class's org admins) and does every write. The console's
+`mayImportInto()` just mirrors that to decide whether to show the button.
+
+**Safe to run again.** A row with the same name *and* a shared parent email as
+a student already in the class is skipped, so re-uploading a file after an
+interrupted import, or after fixing the rows that needed it, adds only what
+is missing. A shared parent email on its own means siblings and is imported.
+
+The function lives in `../ilmTrack/functions/src/importStudents.ts` and must be
+deployed there (`firebase deploy --only functions:importStudents`) before the
+import works against production.
 
 ## What linking a teacher does
 

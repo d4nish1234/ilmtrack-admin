@@ -12,14 +12,14 @@ export default function ReportTable({
 }) {
   if (rows.length === 0) {
     return (
-      <p className="rounded-lg border border-subtle bg-surface px-4 py-6 text-center text-sm text-muted">
+      <p className="rounded-2xl border border-subtle bg-surface px-4 py-6 text-center text-sm text-muted">
         No records in this date range. Try widening it.
       </p>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-subtle bg-surface">
+    <div className="overflow-x-auto rounded-2xl border border-subtle bg-surface">
       <table className="w-full text-sm">
         <thead className="bg-surface-muted text-left text-xs uppercase tracking-wide text-muted">
           <tr>

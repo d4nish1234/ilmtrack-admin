@@ -12,18 +12,38 @@ type Panel = 'menu' | 'transfer';
  * The panel is absolutely positioned rather than expanded into the cell: a
  * table row is the wrong place to grow a form, and a client component inside
  * a <td> cannot render the extra <tr> that would otherwise be needed.
+ *
+ * The classes to move to are fetched when the transfer panel opens, not with
+ * the page: for a super-admin that list is every class, and most visits to
+ * a roster never transfer anyone.
  */
 export default function StudentActions({
   studentId,
   studentName,
-  classes,
+  classId,
 }: {
   studentId: string;
   studentName: string;
-  classes: ClassOption[];
+  classId: string;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [classes, setClasses] = useState<ClassOption[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const container = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (panel !== 'transfer' || classes) return;
+    let cancelled = false;
+    fetch('/api/classes')
+      .then((r) => (r.ok ? r.json() : Promise.reject(r)))
+      .then((data: { classes: ClassOption[] }) => {
+        if (!cancelled) setClasses(data.classes.filter((c) => c.id !== classId));
+      })
+      .catch(() => !cancelled && setLoadError(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [panel, classes, classId]);
 
   // Dismiss on Escape or a click elsewhere, as a menu is expected to.
   useEffect(() => {
@@ -75,12 +95,22 @@ export default function StudentActions({
 
       {panel === 'transfer' && (
         <div className="absolute right-0 top-full z-20 mt-1 w-80 rounded-md border border-subtle bg-surface p-3 text-left shadow-lg">
-          <TransferStudentForm
-            studentId={studentId}
-            studentName={studentName}
-            classes={classes}
-            onClose={() => setPanel(null)}
-          />
+          {classes ? (
+            classes.length > 0 ? (
+              <TransferStudentForm
+                studentId={studentId}
+                studentName={studentName}
+                classes={classes}
+                onClose={() => setPanel(null)}
+              />
+            ) : (
+              <p className="text-sm text-muted">There is no other class to move them to.</p>
+            )
+          ) : (
+            <p role="status" className="text-sm text-muted">
+              {loadError ? 'Could not load classes. Try again.' : 'Loading classes…'}
+            </p>
+          )}
         </div>
       )}
     </div>

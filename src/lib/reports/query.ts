@@ -1,11 +1,12 @@
 /**
  * Building report URLs from the current ones.
  *
- * Every control on the reports page changes exactly one parameter and copies
+ * Every control on the Reports tab changes exactly one parameter and copies
  * the rest through verbatim. That is what makes the behaviour we want
- * structural rather than something to remember: the class picker writes only
- * `classId`, so it *cannot* disturb the dates, and the date form writes only
- * `from`/`to`, so it cannot disturb the class.
+ * structural rather than something to remember: the report switcher writes
+ * only `kind`, so it *cannot* disturb the dates, and the date form writes only
+ * `from`/`to`, so it cannot disturb the report. The class is in the path
+ * (/classes/:id/reports), so no control on the tab can change it.
  *
  * Pure module — imported by both server and client components.
  */
@@ -25,8 +26,7 @@ const TRANSIENT_PARAMS = new Set(['trimmed']);
  * dropped, so a control can clear a parameter as well as set one.
  *
  * Transient keys are dropped unless `patch` sets them explicitly, which is
- * what keeps every control — including the header class picker, which copies
- * the whole query string — from propagating them.
+ * what keeps every control from propagating them.
  */
 export function withParams(current: ReportParams, patch: ReportParams): string {
   const next = new URLSearchParams();
@@ -42,7 +42,8 @@ export function withParams(current: ReportParams, patch: ReportParams): string {
   return next.toString();
 }
 
-export function reportHref(current: ReportParams, patch: ReportParams): string {
+export function reportHref(classId: string, current: ReportParams, patch: ReportParams): string {
+  const path = `/classes/${encodeURIComponent(classId)}/reports`;
   const query = withParams(current, patch);
-  return query ? `/reports?${query}` : '/reports';
+  return query ? `${path}?${query}` : path;
 }

@@ -2,13 +2,18 @@
 
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { browserLocalPersistence, connectAuthEmulator, getAuth, setPersistence } from 'firebase/auth';
+import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
 
 /**
- * Browser Firebase app — used for *authentication only*.
+ * Browser Firebase app: authentication, and calling ilmTrack's Cloud Functions.
  *
  * There is intentionally no Firestore export here. All data access goes
  * through server components and route handlers using the Admin SDK, so the
  * browser never queries Firestore and ilmTrack's security rules stay as-is.
+ *
+ * Functions are called from the browser so they run as the signed-in person,
+ * exactly as when the app calls them: the function decides what that person
+ * may do, not this console. The student import is the first such call.
  */
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -38,10 +43,14 @@ if (missing.length > 0) {
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
 export const clientAuth = getAuth(app);
+/** Same region as ilmTrack's functions (REGION in functions/src). */
+export const clientFunctions = getFunctions(app, 'us-central1');
 
 if (process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATOR === 'true') {
   const host = process.env.NEXT_PUBLIC_FIREBASE_EMULATOR_HOST || '127.0.0.1';
   connectAuthEmulator(clientAuth, `http://${host}:9299`, { disableWarnings: true });
+  // Ports from ../ilmTrack/firebase.json.
+  connectFunctionsEmulator(clientFunctions, host, 5201);
 }
 
 // The session cookie is the real credential; keep the client session local only.

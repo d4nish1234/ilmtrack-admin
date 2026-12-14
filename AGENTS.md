@@ -36,9 +36,25 @@ Read `README.md` first; read `../ilmTrack/CLAUDE.md` for the Firestore data mode
     `src/lib/actions/` (link/unlink teacher, transfer student, manage org).
     Don't extend that pattern. Moving them onto ilmTrack functions is future
     work, not something to do in passing.
+- **Do it the way the app does.** When the console offers something the app
+  also does (adding students, reports, inviting teachers), it must behave the
+  same: the same rules, the same defaults, the same wording where it can, so
+  a teacher gets the same result in either place and the two don't drift.
+  Before building or changing a feature, read how `../ilmTrack` does it and
+  match it. If the console has to differ, write the difference down in
+  `docs/differences-from-app.md` (what, why, and what would bring them back
+  together) in the same change. A difference that isn't listed there is a bug.
+  The same goes for the other direction: when an ilmTrack change alters
+  something the console mirrors, update the console or add the entry.
+- **Call ilmTrack's functions from the browser, as the user.** When the
+  console uses an ilmTrack Cloud Function, call it with `clientFunctions`
+  (`src/lib/firebase-client.ts`) so it runs as the signed-in person, just as
+  when the app calls it. The function decides what they may do; the console
+  only mirrors that to show or hide a button. `importStudents` is the model.
 - **All data access is server-side** via `firebase-admin` (`src/lib/firebase-admin.ts`),
   which bypasses security rules. The browser never queries Firestore —
-  `src/lib/firebase-client.ts` exports auth only, and deliberately no Firestore.
+  `src/lib/firebase-client.ts` exports auth and Cloud Functions only, and
+  deliberately no Firestore.
 - **Authorization is this app's job.** Every page calls `requirePermission()`
   and every route handler calls `requireApiPermission()`
   (`src/lib/auth/session.ts`). Permissions live in one table in
@@ -62,9 +78,15 @@ Read `README.md` first; read `../ilmTrack/CLAUDE.md` for the Firestore data mode
   hand-port of `../ilmTrack/src/utils/reportUtils.ts` for the same reason —
   keep the arithmetic identical so both surfaces report the same totals.
 - **Report state lives in the URL**, and each control writes exactly one
-  parameter and copies the rest (`src/lib/reports/query.ts`). That is what
-  keeps the class picker from disturbing the date range and vice versa; do
-  not move either into component state.
+  parameter and copies the rest (`src/lib/reports/query.ts`). The class is in
+  the path (`/classes/:id/reports`). That is what keeps the report switcher
+  from disturbing the date range and vice versa; do not move either into
+  component state.
+- **The `(admin)` layout must not await anything.** Per the Next.js docs, a
+  layout that reads cookies or data blocks navigation and stops `loading.tsx`
+  from showing; that was the long blank wait after signing in. Anything that
+  needs the session goes in a component under its own `<Suspense>` (see
+  `SessionNav` in `src/app/(admin)/layout.tsx`).
 - **Report date ranges are filtered by Firestore**, which needs the two
   composite indexes named in `src/lib/data/reports.ts` and in the README's
   setup steps. Adding a range filter to a query needs a composite index;

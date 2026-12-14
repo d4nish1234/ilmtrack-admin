@@ -30,7 +30,8 @@ export type Permission =
   | 'users:read'
   | 'teachers:read'
   | 'reports:read'
-  | 'students:transfer';
+  | 'students:transfer'
+  | 'students:import';
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   'super-admin': [
@@ -43,6 +44,7 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'teachers:read',
     'reports:read',
     'students:transfer',
+    'students:import',
   ],
   // Scoped to one organization: sees and reports on every class in it, and may
   // move a student between two of them — never outside it. Which classes those
@@ -52,12 +54,23 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // 'orgs:read' without 'orgs:manage' is deliberate — an org admin sees who
   // administers their organization but cannot change it, so the role cannot
   // widen its own reach.
-  'org-admin': ['classes:read', 'teachers:read', 'reports:read', 'students:transfer', 'orgs:read'],
+  'org-admin': [
+    'classes:read',
+    'teachers:read',
+    'reports:read',
+    'students:transfer',
+    'students:import',
+    'orgs:read',
+  ],
 
-  // Reports only. A teacher has no 'classes:read', so the cross-teacher class
-  // list and detail pages stay closed to them; which classes they may report
-  // on is a separate question, answered by canSeeClass() in data/classes.ts.
-  teacher: ['reports:read'],
+  // Their own classes: the class pages, reports and the student import, the
+  // same things they can do in the app. Which classes is answered by
+  // canSeeClass() in data/classes.ts, so 'classes:read' never shows them
+  // another teacher's class.
+  //
+  // 'students:import' only offers the page. The importStudents Cloud Function
+  // in ilmTrack decides who may actually add students to a class.
+  teacher: ['classes:read', 'reports:read', 'students:import'],
 };
 
 export function isRole(value: unknown): value is Role {
@@ -69,7 +82,7 @@ export function can(role: Role | null | undefined, permission: Permission): bool
   return ROLE_PERMISSIONS[role].includes(permission);
 }
 
-/** Where a role lands after sign-in, and where "/" sends it. */
-export function landingPath(role: Role): string {
-  return role === 'teacher' ? '/reports' : '/classes';
+/** Where a role lands after sign-in, and where "/" sends it. Every role starts on its classes. */
+export function landingPath(_role: Role): string {
+  return '/classes';
 }

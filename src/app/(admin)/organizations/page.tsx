@@ -31,7 +31,7 @@ export default async function OrganizationsPage() {
 
   return (
     <>
-      <h1 className="text-xl font-semibold">Organizations</h1>
+      <h1 className="text-[28px] font-semibold">Organizations</h1>
       <p className="mt-1 text-sm text-muted">
         A class in an organization can be administered by that organization&rsquo;s admins —
         including moving a student between any two of its classes.

@@ -2,9 +2,8 @@
  * The report date range lives in the URL, as ?from=YYYY-MM-DD&to=YYYY-MM-DD.
  *
  * That is deliberate. Because the URL is the only place the range is stored,
- * the header class picker can change ?classId while copying every other
- * parameter through untouched — so switching class provably cannot disturb
- * the dates. The reverse holds for the date form, which copies ?classId.
+ * switching report (?kind) copies the dates through untouched, and the date
+ * form copies ?kind. See query.ts.
  *
  * Both bounds are inclusive whole days, resolved in the *server's* timezone.
  * The mobile app resolves them on the device, so a report run near midnight
@@ -13,8 +12,12 @@
  * Pure module, no I/O: also imported by client components and unit tests.
  */
 
-/** Default look-back. One month keeps the first load cheap; users can widen it. */
-export const DEFAULT_MONTHS_BACK = 1;
+/*
+ * Default range: the start of this month to today, the same default as the
+ * app's Reports screen (startOfMonth in app/(teacher)/classes/[classId]/reports.tsx),
+ * so a teacher sees the same figures in both places. It also keeps the first
+ * load small; users can widen it.
+ */
 
 /**
  * Widest range a single report may cover. Without this, one hand-edited URL
@@ -61,23 +64,19 @@ function endOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
 }
 
-function subMonths(date: Date, months: number): Date {
-  const result = new Date(date.getFullYear(), date.getMonth() - months, date.getDate());
-  // Mar 31 minus one month is Feb 31, which rolls into March. Pin it to the
-  // last day of the target month instead, as date-fns does.
-  if (result.getDate() !== date.getDate()) result.setDate(0);
-  return result;
+function startOfMonth(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), 1);
 }
 
 /**
- * The range for this request: whatever the URL asked for, or the last month.
+ * The range for this request: whatever the URL asked for, or this month so far.
  *
  * Malformed values fall back to the default rather than erroring — a report
  * page should still render when someone truncates the query string.
  */
 export function parseRange(params: { from?: string; to?: string }, today = new Date()): ReportRange {
   const to = parseISODate(params.to) ?? startOfDay(today);
-  const from = parseISODate(params.from) ?? subMonths(to, DEFAULT_MONTHS_BACK);
+  const from = parseISODate(params.from) ?? startOfMonth(to);
 
   // A reversed range is almost always a hand-edited URL; read it as intended.
   const [requestedLower, upper] = from > to ? [to, from] : [from, to];

@@ -23,9 +23,9 @@ import type { Attendance, Homework, Student } from '@/types';
 const TODAY = new Date(2026, 8, 15); // 15 Sep 2026, local
 
 describe('parseRange', () => {
-  it('defaults to the month before today', () => {
+  it('defaults to this month so far, like the app', () => {
     const range = parseRange({}, TODAY);
-    expect(range.fromISO).toBe('2026-08-15');
+    expect(range.fromISO).toBe('2026-09-01');
     expect(range.toISO).toBe('2026-09-15');
   });
 
@@ -40,8 +40,8 @@ describe('parseRange', () => {
   });
 
   it('falls back to the default rather than erroring on junk', () => {
-    expect(parseRange({ from: 'yesterday', to: '' }, TODAY).fromISO).toBe('2026-08-15');
-    expect(parseRange({ from: '2026-02-31' }, TODAY).fromISO).toBe('2026-08-15');
+    expect(parseRange({ from: 'yesterday', to: '' }, TODAY).fromISO).toBe('2026-09-01');
+    expect(parseRange({ from: '2026-02-31' }, TODAY).fromISO).toBe('2026-09-01');
   });
 
   it('reads a reversed range as intended', () => {
@@ -65,9 +65,8 @@ describe('parseRange', () => {
     expect(twice.clamped).toBe(false);
   });
 
-  it('handles month-end look-back without rolling over', () => {
-    // 31 Mar minus a month is not 31 Feb.
-    expect(parseRange({ to: '2026-03-31' }, TODAY).fromISO).toBe('2026-02-28');
+  it('starts the default at the first of the month `to` falls in', () => {
+    expect(parseRange({ to: '2026-03-31' }, TODAY).fromISO).toBe('2026-03-01');
   });
 
   it('round-trips through toISODate', () => {

@@ -130,9 +130,17 @@ describe('the teacher gate', () => {
       token({ uid: 'teacher-uid', email: 'teacher-uid@example.com' })
     );
     const role = (result as { role: 'teacher' }).role;
+    // Their own classes only: canSeeClass() scopes 'classes:read' (see
+    // reports.test.ts), and the import function decides who adds students.
+    expect(can(role, 'classes:read')).toBe(true);
     expect(can(role, 'reports:read')).toBe(true);
-    expect(can(role, 'classes:read')).toBe(false);
+    expect(can(role, 'students:import')).toBe(true);
+    // Nothing that acts across classes or on other people.
     expect(can(role, 'classes:linkTeacher')).toBe(false);
+    expect(can(role, 'classes:unlinkTeacher')).toBe(false);
     expect(can(role, 'teachers:read')).toBe(false);
+    expect(can(role, 'students:transfer')).toBe(false);
+    expect(can(role, 'users:read')).toBe(false);
+    expect(can(role, 'orgs:read')).toBe(false);
   });
 });

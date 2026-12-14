@@ -1,66 +1,65 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
-import { can, landingPath } from '@/lib/auth/roles';
+import { can, type Role } from '@/lib/auth/roles';
 import { requireSession } from '@/lib/auth/session';
-import { listVisibleClasses } from '@/lib/data/classes';
-import ClassSwitcher from './class-switcher';
-import SignOutButton from './sign-out-button';
+import Logo from '@/components/logo';
+import NavLinks, { type NavItem } from './nav-links';
+import UserMenu from './user-menu';
 
-export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  // Any valid role may render the shell; each page inside guards what it
-  // actually shows with its own requirePermission().
-  const session = await requireSession();
-
-  // Scoped by canSeeClass(), so a teacher's menu holds only their own classes.
-  // For a super-admin this is a collection scan on every page — acceptable for
-  // an internal console, and the reason the picker is hidden when there is
-  // nothing to pick.
-  const classes = can(session.role, 'reports:read') ? await listVisibleClasses(session) : [];
-
+/**
+ * The shell. It reads nothing itself, so it renders at once, and loading.tsx
+ * can show a skeleton while the page underneath loads. The part that needs
+ * the session (the nav and the account menu) streams in under its own
+ * <Suspense>. Per the Next.js docs, a layout that awaits cookies or data
+ * blocks navigation and hides loading.tsx; that was the long blank wait after
+ * signing in.
+ *
+ * Any valid role may render the header; each page guards what it shows with
+ * its own requirePermission().
+ */
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen">
       <header className="border-b border-subtle bg-surface">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-3">
-          <div className="flex items-center gap-4">
-            <Link href={landingPath(session.role)} className="font-semibold">
-              ilmTrack Admin
+        <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between gap-4 px-6">
+          <div className="flex items-center gap-7">
+            <Link href="/classes" aria-label="ilmTrack, your classes">
+              <Logo />
             </Link>
-            <nav className="flex items-center gap-3 text-sm">
-              {can(session.role, 'classes:read') && (
-                <Link href="/classes" className="text-muted hover:underline">
-                  Classes
-                </Link>
-              )}
-              {can(session.role, 'users:read') && (
-                <Link href="/users" className="text-muted hover:underline">
-                  People
-                </Link>
-              )}
-              {can(session.role, 'orgs:read') && (
-                <Link href="/organizations" className="text-muted hover:underline">
-                  Organizations
-                </Link>
-              )}
-              {can(session.role, 'reports:read') && (
-                <Link href="/reports" className="text-muted hover:underline">
-                  Reports
-                </Link>
-              )}
-            </nav>
+            <Suspense fallback={null}>
+              <SessionNav />
+            </Suspense>
           </div>
-
-          <div className="flex items-center gap-3 text-sm text-muted">
-            {classes.length > 0 && <ClassSwitcher classes={classes} />}
-            <span>
-              {session.email}
-              <span className="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-xs text-muted">
-                {session.role}
-              </span>
-            </span>
-            <SignOutButton />
-          </div>
+          <Suspense fallback={<span className="h-9 w-9 rounded-full bg-surface-muted" />}>
+            <SessionUser />
+          </Suspense>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
+      <main className="mx-auto max-w-[1120px] px-6 pt-8 pb-16">{children}</main>
     </div>
   );
+}
+
+const ROLE_LABELS: Record<Role, string> = {
+  'super-admin': 'Super admin',
+  'org-admin': 'School admin',
+  teacher: 'Teacher',
+};
+
+async function SessionNav() {
+  const session = await requireSession();
+  const items: NavItem[] = [{ href: '/classes', label: 'Classes' }];
+  if (can(session.role, 'orgs:read')) {
+    items.push({
+      href: '/organizations',
+      label: session.role === 'super-admin' ? 'Organizations' : 'Organization',
+    });
+  }
+  if (can(session.role, 'users:read')) items.push({ href: '/users', label: 'People' });
+  return <NavLinks items={items} />;
+}
+
+async function SessionUser() {
+  const session = await requireSession();
+  return <UserMenu email={session.email} roleLabel={ROLE_LABELS[session.role]} />;
 }

@@ -21,7 +21,7 @@ export default async function UsersPage() {
 
   return (
     <>
-      <h1 className="text-xl font-semibold">People</h1>
+      <h1 className="text-[28px] font-semibold">People</h1>
       <p className="mt-1 text-sm text-muted">
         Everyone with an ilmTrack account, plus students. Students are hidden until you
         filter them in.

@@ -50,11 +50,13 @@ const displayName = (first?: string, last?: string, fallback = '(no name)') =>
 
 export async function loadDirectory(): Promise<Directory> {
   const db = getAdminDb();
+  // Only the fields the directory shows: a student or class document carries
+  // much more (access arrays, settings) that would otherwise be sent too.
   const [usersSnap, studentsSnap, classesSnap, orgsSnap] = await Promise.all([
-    db.collection('users').get(),
-    db.collection('students').get(),
-    db.collection('classes').get(),
-    db.collection('organizations').get(),
+    db.collection('users').select('firstName', 'lastName', 'email', 'role').get(),
+    db.collection('students').select('firstName', 'lastName', 'classId', 'parents', 'parentUserIds').get(),
+    db.collection('classes').select('name', 'orgId', 'teacherId', 'admins').get(),
+    db.collection('organizations').select('name', 'memberUserIds').get(),
   ]);
 
   const classes = new Map(

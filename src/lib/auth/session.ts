@@ -97,14 +97,18 @@ export async function resolveRole(claims: DecodedIdToken): Promise<RoleResolutio
       : { ok: false, message: 'Verify your email in the ilmTrack app, then sign in again.' };
   }
 
-  const snap = await getAdminDb().collection('users').doc(claims.uid).get();
+  // Both reads at once: this runs on every request, and they don't depend on
+  // each other.
+  const [snap, orgIds] = await Promise.all([
+    getAdminDb().collection('users').doc(claims.uid).get(),
+    orgIdsForUser(claims.uid),
+  ]);
   const user = snap.data() as User | undefined;
 
   // Gate C — organization admin. Checked before 'teacher' because an org admin
   // is usually also a teacher, and the broader role is the one they want. Read
   // from the organization document, never from anything this account can
   // write, so it cannot be self-granted.
-  const orgIds = await orgIdsForUser(claims.uid);
   if (orgIds.length > 0) return { ok: true, role: 'org-admin', orgIds };
 
   if (user?.role === 'teacher') return { ok: true, role: 'teacher' };
