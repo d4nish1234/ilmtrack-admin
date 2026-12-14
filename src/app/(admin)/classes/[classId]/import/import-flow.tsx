@@ -243,9 +243,9 @@ export default function ImportFlow({ classId, className, uid }: { classId: strin
               Add {result.added} {result.added === 1 ? 'student' : 'students'} and email parents?
             </h3>
             <p className="text-[15px] leading-relaxed">
-              This sends <strong className="font-semibold">{result.invites} invite {result.invites === 1 ? 'email' : 'emails'}</strong>,
-              one for each parent of each new student, the same email the app sends when you add a student. A parent with
-              two children here gets two.
+              <strong className="font-semibold">{result.invites} invite {result.invites === 1 ? 'email' : 'emails'}</strong>{' '}
+              will be sent, one to each parent. Parents with more than one child in this list will get an invite for each
+              child.
             </p>
             {tooMany && (
               <p className="rounded-lg bg-danger-bg p-3 text-sm text-danger-fg">
