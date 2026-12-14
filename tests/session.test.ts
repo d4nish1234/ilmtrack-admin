@@ -142,5 +142,6 @@ describe('the teacher gate', () => {
     expect(can(role, 'students:transfer')).toBe(false);
     expect(can(role, 'users:read')).toBe(false);
     expect(can(role, 'orgs:read')).toBe(false);
+    expect(can(role, 'system:read')).toBe(false);
   });
 });

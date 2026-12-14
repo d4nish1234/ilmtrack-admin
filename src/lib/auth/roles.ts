@@ -31,7 +31,8 @@ export type Permission =
   | 'teachers:read'
   | 'reports:read'
   | 'students:transfer'
-  | 'students:import';
+  | 'students:import'
+  | 'system:read';
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   'super-admin': [
@@ -45,6 +46,8 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'reports:read',
     'students:transfer',
     'students:import',
+    // The system health page: Resend quota, failures, job runs. Operator-only.
+    'system:read',
   ],
   // Scoped to one organization: sees and reports on every class in it, and may
   // move a student between two of them — never outside it. Which classes those

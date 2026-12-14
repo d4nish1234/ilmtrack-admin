@@ -330,6 +330,20 @@ Note what is *not* a signal: a shared parent email on its own means
 enrolled. Only a shared parent *together with* the same name suggests one
 child recorded twice. Acknowledged warnings are recorded in the audit entry.
 
+## System health
+
+**Health** in the header (super-admins only, `system:read`) shows whether
+ilmTrack's email, push notifications, shift job and database are working, and
+the numbers behind it: emails sent today and this month against Resend's free
+limits, the last failure and its error, the last job run.
+
+The page decides nothing itself. The levels (ok / warn / fail) come from
+ilmTrack's public `health` Cloud Function; the numbers come from the
+`system/*` documents ilmTrack's functions record, read with the Admin SDK.
+The function's URL follows `NEXT_PUBLIC_FIREBASE_PROJECT_ID` (or the
+emulator), so there is nothing to configure. What each problem means and how
+the email alerts are set up: `../ilmTrack/docs/monitoring.md`.
+
 ## Maintenance scripts
 
 Both are re-runnable and take `--check` (report only, non-zero exit if work remains).
