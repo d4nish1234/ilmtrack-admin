@@ -40,6 +40,13 @@ describe('readStudentsCsv', () => {
     expect(result.ok && result.students[0]).toMatchObject({ firstName: 'Musa', parents: [{ email: 'z@x.co' }, { email: '' }] });
   });
 
+  it('refuses a file that was not saved as UTF-8, rather than mangling names', () => {
+    const latin1 = new TextDecoder('utf-8').decode(new Uint8Array([0x46, 0xe2, 0x74, 0x69, 0x6d, 0x61])); // "Fâtima" in Windows-1252
+    const result = readStudentsCsv(`${templateCsv().split('\n')[0]}\n${latin1},Ali,Z,A,z@x.co,,,\n`);
+    expect(result).toMatchObject({ ok: false });
+    expect(!result.ok && result.message).toMatch(/CSV UTF-8/);
+  });
+
   it('names missing columns', () => {
     const result = readStudentsCsv('student_first_name,student_last_name\nA,B');
     expect(result.ok).toBe(false);

@@ -221,8 +221,11 @@ then uploads each class's list here. One CSV per class, up to 200 students.
 3. **Confirm.** A dialog says how many invite emails will go out, and warns
    when that's more than `INVITE_EMAILS_PER_DAY` (100, the Resend free plan).
    The function then writes each student exactly as the app's
-   `createStudent()` does: the student, an invite per parent (which emails
-   them) and an enrolment.
+   `createStudent()` does: the student, an invite per parent and an
+   enrolment. It sends the parents the app's invite email itself, through
+   Resend's batch endpoint (100 per request), because hundreds of separate
+   sends at once would trip Resend's limit of 10 requests a second. The done
+   screen says how many emails went out, and warns if some didn't.
 
 **The console only reads the file.** The function, called from the browser as
 the signed-in teacher, decides who may import (the class owner, accepted
@@ -233,6 +236,11 @@ co-teachers and the class's org admins) and does every write. The console's
 a student already in the class is skipped, so re-uploading a file after an
 interrupted import, or after fixing the rows that needed it, adds only what
 is missing. A shared parent email on its own means siblings and is imported.
+Only one import runs in a class at a time; a second is refused until the first
+finishes.
+
+**Save as CSV UTF-8.** A file Excel saves as plain "CSV" mangles accented
+letters, so the console refuses it and says how to save it instead.
 
 The function lives in `../ilmTrack/functions/src/importStudents.ts` and must be
 deployed there (`firebase deploy --only functions:importStudents`) before the

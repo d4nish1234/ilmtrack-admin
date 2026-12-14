@@ -38,6 +38,8 @@ interface ImportResult {
   skipped: number;
   invalid: number;
   invites: number;
+  /** Real run only. `disabled`: no email could be sent at all. */
+  emails?: { sent: number; failed: number; disabled: boolean };
 }
 
 type Step =
@@ -46,6 +48,21 @@ type Step =
   | { name: 'review'; fileName: string; students: CsvStudent[]; lines: number[]; result: ImportResult }
   | { name: 'importing'; fileName: string; students: CsvStudent[]; lines: number[]; result: ImportResult }
   | { name: 'done'; result: ImportResult };
+
+/** Skipped rows, split by why: already in the class, or repeated in the file. */
+function skippedBy(rows: RowResult[]) {
+  const dupes = rows.filter((r): r is Extract<RowResult, { status: 'duplicate' }> => r.status === 'duplicate');
+  return { inClass: dupes.filter((r) => !r.sameAsRow).length, repeated: dupes.filter((r) => r.sameAsRow).length };
+}
+
+function skippedText(rows: RowResult[], future: boolean): string[] {
+  const { inClass, repeated } = skippedBy(rows);
+  const verb = (n: number) => (future ? ', will be skipped' : n === 1 ? ' was skipped' : ' were skipped');
+  return [
+    inClass > 0 ? `${inClass} already in this class${verb(inClass)}` : '',
+    repeated > 0 ? `${repeated} repeated in the file${verb(repeated)}` : '',
+  ].filter(Boolean);
+}
 
 const callImport = httpsCallable<{ classId: string; students: CsvStudent[]; dryRun: boolean }, ImportResult>(
   clientFunctions,
@@ -64,6 +81,7 @@ function explain(err: unknown, during: 'check' | 'import'): string {
   if (code === 'functions/permission-denied') return 'You can’t add students to this class.';
   if (code === 'functions/unauthenticated') return 'Your sign-in has expired. Sign out and sign in again.';
   if (code === 'functions/invalid-argument') return (err as Error).message;
+  if (code === 'functions/failed-precondition') return (err as Error).message; // another import is running
   return during === 'check'
     ? 'Could not check the file. Check your connection and try again. Nothing was saved.'
     : 'The import stopped part way. Some students may have been added. Upload the same file again: anyone already added is skipped.';
@@ -108,7 +126,10 @@ export default function ImportFlow({ classId, className, uid }: { classId: strin
   }
 
   if (step.name === 'done') {
-    const { added, skipped, invites } = step.result;
+    const { added, invalid, emails } = step.result;
+    const skipped = skippedText(step.result.rows, false);
+    const sent = emails?.sent ?? 0;
+    const failed = emails?.failed ?? 0;
     return (
       <section className="flex flex-col items-center gap-3 rounded-2xl border border-subtle bg-surface px-7 py-10 text-center">
         <span className="flex h-13 w-13 items-center justify-center rounded-full bg-ok-bg text-ok-fg">
@@ -120,10 +141,19 @@ export default function ImportFlow({ classId, className, uid }: { classId: strin
           {added} {added === 1 ? 'student' : 'students'} added to {className}
         </h2>
         <p className="max-w-md text-[15px] text-muted">
-          {invites > 0 && `We sent ${invites} parent ${invites === 1 ? 'invite' : 'invites'}. `}
-          {skipped > 0 && `${skipped} already in the class ${skipped === 1 ? 'was' : 'were'} skipped. `}
+          {sent > 0 && `We sent ${sent} parent ${sent === 1 ? 'invite' : 'invites'}. `}
+          {skipped.map((t) => `${t}. `)}
+          {invalid > 0 && `${invalid} ${invalid === 1 ? 'row that needs' : 'rows that need'} fixing ${invalid === 1 ? 'was' : 'were'} left out. `}
           They show up in the app straight away.
         </p>
+        {failed > 0 && (
+          <p role="alert" className="max-w-md rounded-lg bg-danger-bg p-3 text-sm text-danger-fg">
+            {emails?.disabled
+              ? 'Invite emails are turned off here, so none were sent.'
+              : `${failed} invite ${failed === 1 ? 'email' : 'emails'} could not be sent, perhaps the daily limit.`}{' '}
+            The students are added. Their parents can still join by signing up in the app with the email you gave.
+          </p>
+        )}
         <div className="mt-2 flex flex-wrap justify-center gap-3">
           <Link href={`/classes/${classId}`} className="inline-flex h-11 items-center rounded-[10px] bg-accent-solid px-4 text-sm font-semibold text-accent-solid-fg">
             See the class list
@@ -156,7 +186,9 @@ export default function ImportFlow({ classId, className, uid }: { classId: strin
 
         <div className="flex flex-wrap gap-2 text-[13px] font-medium">
           <span className="rounded-full bg-ok-bg px-2.5 py-1 text-ok-fg">{result.added} ready to add</span>
-          {result.skipped > 0 && <span className="rounded-full bg-surface-muted px-2.5 py-1 text-muted">{result.skipped} already in this class, will be skipped</span>}
+          {skippedText(result.rows, true).map((t) => (
+            <span key={t} className="rounded-full bg-surface-muted px-2.5 py-1 text-muted">{t}</span>
+          ))}
           {result.invalid > 0 && <span className="rounded-full bg-danger-bg px-2.5 py-1 text-danger-fg">{result.invalid} {result.invalid === 1 ? 'needs' : 'need'} fixing</span>}
         </div>
 

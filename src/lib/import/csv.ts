@@ -105,6 +105,15 @@ const normalizeHeader = (h: string) => h.trim().toLowerCase().replace(/[\s-]+/g,
 
 /** Turn a CSV file into the students to send, or say what is wrong with the file. */
 export function readStudentsCsv(text: string): ReadResult {
+  // The browser reads the file as UTF-8 and turns bytes it can't read into
+  // U+FFFD. That happens when Excel saves plain "CSV" rather than "CSV UTF-8":
+  // an accented name would be saved as "F�tima" without this check.
+  if (text.includes('\uFFFD')) {
+    return {
+      ok: false,
+      message: 'Some letters in this file can’t be read. In Excel, save it as “CSV UTF-8” (File › Save As), then upload it again.',
+    };
+  }
   const table = parseCsv(text);
   if (table.length === 0) return { ok: false, message: 'The file is empty.' };
 
