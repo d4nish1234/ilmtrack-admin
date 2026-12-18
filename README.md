@@ -242,6 +242,12 @@ finishes.
 **Save as CSV UTF-8.** A file Excel saves as plain "CSV" mangles accented
 letters, so the console refuses it and says how to save it instead.
 
+**The app points here.** The app's Add Student sheet has an "Adding many
+students at once?" link to a sheet that walks a teacher through this page
+(`../ilmTrack/app/(teacher)/classes/[classId]/students/add-many.tsx`). It
+names this site's address (`WEBSITE_URL` in `../ilmTrack/src/config/links.ts`), the **Import students** button and the
+template, so change it too if any of those change.
+
 The function lives in `../ilmTrack/functions/src/importStudents.ts` and must be
 deployed there (`firebase deploy --only functions:importStudents`) before the
 import works against production.
