@@ -350,6 +350,30 @@ The function's URL follows `NEXT_PUBLIC_FIREBASE_PROJECT_ID` (or the
 emulator), so there is nothing to configure. What each problem means and how
 the email alerts are set up: `../ilmTrack/docs/monitoring.md`.
 
+## Activity
+
+**Activity** in the header (super-admins only, `activity:read`) shows how much
+each organization uses ilmTrack over the last 7, 30 or 90 days (`?days=`), and
+lists things worth asking about: a class with no attendance, homework mostly
+left unevaluated, shifts never started, staff who went quiet, parents who
+never joined. Classes with no organization are grouped as "Independent
+classes". Each organization has its own page with its classes, staff, parent
+counts and timekeeping.
+
+Nothing is tracked for it. Teacher work is counted from the records it leaves
+(`attendance`, `homework`, `students`, `enrollments`, `schedules`,
+`timeEntries`), and "last active" is Firebase Auth's last sign-in or token
+refresh, so it is accurate to about an hour. Records name the class, not who
+made them, so work is counted per class, never per teacher. Every query is a
+whole collection or a single-field range, so no composite index is needed.
+The counting is pure and tested (`src/lib/activity/summarize.ts`,
+`tests/activity.test.ts`); the reads are in `src/lib/data/activity.ts`.
+
+It is kept from school admins on purpose: per-person last-active times in
+their hands become staff monitoring. What people open, abandon or get stuck
+on in the app isn't recorded anywhere yet; that is planned ilmTrack work
+(`../ilmTrack/todo.md`, "Usage events").
+
 ## Maintenance scripts
 
 Both are re-runnable and take `--check` (report only, non-zero exit if work remains).

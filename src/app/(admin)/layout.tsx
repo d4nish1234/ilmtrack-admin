@@ -56,6 +56,7 @@ async function SessionNav() {
     });
   }
   if (can(session.role, 'users:read')) items.push({ href: '/users', label: 'People' });
+  if (can(session.role, 'activity:read')) items.push({ href: '/activity', label: 'Activity' });
   if (can(session.role, 'system:read')) items.push({ href: '/health', label: 'Health' });
   return <NavLinks items={items} />;
 }
