@@ -92,6 +92,8 @@ export interface Student {
   firstName: string;
   lastName: string;
   classId: string;
+  /** Every class they're in. Set from enrollments by ilmTrack; missing on older students. */
+  classIds?: string[];
   teacherId: string;
   parents: Parent[];
   parentUserIds?: string[];

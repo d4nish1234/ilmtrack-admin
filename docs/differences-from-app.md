@@ -44,11 +44,21 @@ calling an ilmTrack function. Each one's own differences are in the README
   (`getStudentsInClass` in `src/services/enrollment.service.ts`).
 - **Console:** the Students tab, reports, and the import's duplicate check read
   `students` where `classId` equals the class.
-- **Effect:** none today, since every student's `classId` has a matching
-  enrolment (verified 2026-10-23). They split once a student can be enrolled
-  in a class other than their `classId` (phase 4 in `../ilmTrack/todo.md`).
-- **To match:** read rosters from `enrollments` here too, in the same change
-  that makes phase 4 happen in the app.
+- **Effect:** a student in two classes is missing here from the one that isn't
+  their `classId`. One student today (checked 2026-12-22); more once adding a
+  student enrols an existing child instead of copying them.
+- **To match:** read rosters from `enrollments`, or from `students.classIds`
+  (every class, set by ilmTrack's `syncStudentClasses`) once older students
+  have it, before that change ships.
+
+### Transferring a student moves the records of every class they're in
+- **App:** homework and attendance belong to a class; removing a student from
+  one class leaves the other's records alone.
+- **Console:** `transfer-student.ts` re-points all of the student's history,
+  whichever class it came from.
+- **Effect:** transferring someone who is in two classes takes the second
+  class's records along. Don't transfer such a student until this is fixed.
+- **To match:** move only records whose `classId` is the class they're leaving.
 
 ### Report day boundaries
 - **App:** whole days in the device's timezone.
