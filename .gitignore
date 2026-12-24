@@ -48,3 +48,6 @@ serviceAccountKey.json
 # Firebase emulator debug output
 firestore-debug.log
 firebase-debug.log
+
+# merge:students saves both records here first (children's data)
+/backups/

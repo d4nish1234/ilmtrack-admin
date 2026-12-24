@@ -383,6 +383,7 @@ Both are re-runnable and take `--check` (report only, non-zero exit if work rema
 | --- | --- |
 | `npm run backfill:admin-ids` | Populates `classes/{id}.adminUserIds`, which `../ilmTrack/firestore.rules` reads to authorize co-teachers. Must be green before that ruleset deploys. |
 | `npm run repair:access` | Re-adds class members missing from `invitedTeacherIds` on students/homework/attendance. Additive only — it never revokes. |
+| `npm run merge:students` | Merges two records of one child (`--keep`, `--drop`): classes, homework, attendance, invites and parents. A preview unless `--apply`; saves both to `backups/` first, and `--undo <file>` puts them back. Only for pairs a teacher has confirmed. |
 
 `repair:access` exists because the mobile app's `addAdmin` backfills only
 records whose `teacherId` is the class owner, while homework and attendance

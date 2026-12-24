@@ -17,7 +17,8 @@
     "min-version": "tsx scripts/set-min-app-version.ts",
     "org": "tsx scripts/manage-org.ts",
     "migrate:enrollments": "tsx scripts/migrate-enrollments.ts",
-    "prune:invites": "tsx scripts/prune-orphan-invites.ts"
+    "prune:invites": "tsx scripts/prune-orphan-invites.ts",
+    "merge:students": "tsx scripts/merge-students.ts"
   },
   "dependencies": {
     "firebase": "^12.19.0",
