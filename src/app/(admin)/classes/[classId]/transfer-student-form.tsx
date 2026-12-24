@@ -20,10 +20,12 @@ interface Finding {
 export default function TransferStudentForm({
   studentId,
   studentName,
+  fromClassId,
   classes,
   onClose,
 }: {
   studentId: string;
+  fromClassId: string;
   studentName: string;
   classes: ClassOption[];
   onClose: () => void;
@@ -47,7 +49,7 @@ export default function TransferStudentForm({
       const response = await fetch(`/api/students/${studentId}/transfer`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ toClassId, acknowledge }),
+        body: JSON.stringify({ toClassId, fromClassId, acknowledge }),
       });
       const data = await response.json();
 
@@ -70,8 +72,8 @@ export default function TransferStudentForm({
   return (
     <div>
       <p className="mb-2 text-xs text-muted">
-        Move <strong>{studentName}</strong> and their whole homework and attendance
-        history to another class. The class they leave will no longer show them in
+        Move <strong>{studentName}</strong> and their homework and attendance
+        in this class to another one. The class they leave will no longer show them in
         past reports.
       </p>
 

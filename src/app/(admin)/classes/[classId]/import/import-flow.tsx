@@ -27,7 +27,7 @@ import {
 
 /** Mirrors ImportResult in ../ilmTrack/functions/src/importStudents.ts. */
 type RowResult =
-  | { row: number; status: 'ready' | 'created'; firstName: string; lastName: string; parentCount: number }
+  | { row: number; status: 'ready' | 'created'; firstName: string; lastName: string; parentCount: number; joins?: boolean; similarTo?: string }
   | { row: number; status: 'duplicate'; studentId?: string; sameAsRow?: number }
   | { row: number; status: 'invalid'; message: string };
 
@@ -244,7 +244,7 @@ export default function ImportFlow({ classId, className, uid }: { classId: strin
             </h3>
             <p className="text-[15px] leading-relaxed">
               <strong className="font-semibold">{result.invites} invite {result.invites === 1 ? 'email' : 'emails'}</strong>{' '}
-              will be sent, one to each parent. Parents with more than one child in this list will get an invite for each
+              will be sent, one to each parent of a new student. Parents with more than one child in this list will get an invite for each
               child.
             </p>
             {tooMany && (
@@ -349,7 +349,18 @@ function RowStatus({ result, lines }: { result: RowResult; lines: number[] }) {
   switch (result.status) {
     case 'ready':
     case 'created':
-      return <span className="font-medium text-ok-fg">Ready</span>;
+      if (result.joins) return <span className="font-medium text-ok-fg">Already at the school, joins this class</span>;
+      return (
+        <span className="font-medium text-ok-fg">
+          Ready
+          {result.similarTo && (
+            <span className="block font-normal text-body">
+              Same child as {result.similarTo}? If so, use that spelling in your file and upload it again. Otherwise
+              they&rsquo;re added as a new student.
+            </span>
+          )}
+        </span>
+      );
     case 'duplicate':
       return (
         <span className="text-muted">

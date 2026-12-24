@@ -8,7 +8,7 @@ import type { Student } from '@/types';
 /**
  * Move a student to another class, history included.
  *
- *   POST /api/students/:studentId/transfer  { toClassId, acknowledge? }
+ *   POST /api/students/:studentId/transfer  { toClassId, fromClassId?, acknowledge? }
  *
  * Both the class the student is leaving and the one they are joining must be
  * visible to the caller, so this cannot be used to reach into a class the
@@ -26,7 +26,7 @@ export async function POST(
     const session = await requireApiPermission('students:transfer');
     const { studentId } = await params;
 
-    let body: { toClassId?: string; acknowledge?: boolean };
+    let body: { toClassId?: string; fromClassId?: string; acknowledge?: boolean };
     try {
       body = await request.json();
     } catch {
@@ -46,8 +46,10 @@ export async function POST(
     }
     const student = studentSnap.data() as Student;
 
+    // The class whose roster this was pressed on: a student can be in several.
+    const fromClassId = body.fromClassId?.trim() || student.classId;
     const [fromClass, toClass] = await Promise.all([
-      getVisibleClass(session, student.classId),
+      getVisibleClass(session, fromClassId),
       getVisibleClass(session, toClassId),
     ]);
     if (!fromClass || !toClass) {
@@ -57,6 +59,7 @@ export async function POST(
     const result = await transferStudentToClass(getAdminDb(), {
       studentId,
       toClassId,
+      fromClassId,
       acknowledge: body.acknowledge === true,
       actor: { uid: session.uid, email: session.email },
     });

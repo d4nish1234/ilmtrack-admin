@@ -1,22 +1,20 @@
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import type { Class, Parent, Student } from '@/types';
+import { classIdsOf, studentIdsInClass, studentsInClass } from '@/lib/data/roster';
 
 /**
- * Move a student to another class, taking their history with them.
+ * Move a student from one class to another, taking that class's history along.
+ * Any other class they're in is left alone, with its own records.
  *
  * "Taking their history" is the whole point: every homework and attendance
- * record for this student is re-pointed at the new class, so the receiving
+ * record this student has in the class they leave is re-pointed at the new class, so the receiving
  * teacher sees the full record and the child's file stays whole. The cost is
  * that the old class's past reports no longer include them — a report run for
  * last term will differ from what it showed before the transfer. That is the
  * school's decision, recorded here so nobody rediscovers it by surprise.
  *
- * There is no transfer in the mobile app to mirror. Its
- * linkExistingStudentToClass() *copies* the student into a second document
- * with a new id, leaving history behind and the parent links pointing at the
- * old record. Moving is better on every count, not least because onInviteAccepted
- * backfills by studentId alone — so a parent invite accepted after a move
- * still lands correctly, which it would not after a copy.
+ * There is no transfer in the mobile app to mirror: its Add Student enrols a
+ * child in a second class (enrollStudent), leaving them in the first.
  *
  * Three properties worth preserving if you change this:
  *
@@ -34,8 +32,8 @@ import type { Class, Parent, Student } from '@/types';
  *     so the documents stay byte-identical to what the app and its Cloud
  *     Functions expect.
  *
- * No Firestore trigger watches `students`, so none of this fires a Cloud
- * Function. Updating classes/{id}.studentCount does wake onTeacherRemoved,
+ * Moving the enrolment fires ilmTrack's syncStudentClasses, which works out the
+ * same class and access fields this sets. Updating classes/{id}.studentCount does wake onTeacherRemoved,
  * which returns immediately because no admin changed.
  *
  * The db is injected rather than imported so tests can drive it against the
@@ -51,6 +49,8 @@ const HISTORY_COLLECTIONS = ['homework', 'attendance'] as const;
 export interface TransferStudentInput {
   studentId: string;
   toClassId: string;
+  /** The class they're leaving; the one they're filed under if not given. */
+  fromClassId?: string;
   /** Who performed this, for the audit log. */
   actor: { uid: string; email: string };
   /** Proceed despite warnings. Blockers are never overridable. */
@@ -142,8 +142,9 @@ async function findDuplicates(
   const blockers: Finding[] = [];
   const warnings: Finding[] = [];
 
-  const inTarget = await db.collection('students').where('classId', '==', toClassId).get();
-  for (const doc of inTarget.docs) {
+  const inTarget = await studentsInClass(db, toClassId);
+  const inTargetIds = new Set(inTarget.map((d) => d.id));
+  for (const doc of inTarget) {
     if (doc.id === studentId) continue;
     const other = { ...(doc.data() as Student), id: doc.id };
     if (nameKey(other) !== nameKey(student)) continue;
@@ -175,7 +176,7 @@ async function findDuplicates(
   for (const doc of sameName.docs) {
     if (doc.id === studentId) continue;
     const other = { ...(doc.data() as Student), id: doc.id };
-    if (other.classId === toClassId) continue; // already reported above
+    if (inTargetIds.has(doc.id)) continue; // already reported above
     if (!sharesParent(other, student)) continue;
 
     warnings.push({
@@ -192,7 +193,7 @@ async function findDuplicates(
 
 export async function transferStudentToClass(
   db: Firestore,
-  { studentId, toClassId, actor, acknowledge = false }: TransferStudentInput
+  { studentId, toClassId, fromClassId: from, actor, acknowledge = false }: TransferStudentInput
 ): Promise<TransferStudentResult> {
   // ── 1. Load and validate ────────────────────────────────────────────────
   const studentRef = db.collection('students').doc(studentId);
@@ -204,9 +205,13 @@ export async function transferStudentToClass(
 
   const student = { ...(studentSnap.data() as Student), id: studentId };
   const toClass = { ...(toClassSnap.data() as Class), id: toClassId };
-  const fromClassId = student.classId;
+  const fromClassId = from ?? student.classId;
+  const enrolledIn = await classIdsOf(db, studentId, student.classId);
 
-  if (fromClassId === toClassId) {
+  if (!enrolledIn.includes(fromClassId)) {
+    throw new TransferStudentError(`${fullName(student)} is not in that class.`);
+  }
+  if (enrolledIn.includes(toClassId)) {
     throw new TransferStudentError(`${fullName(student)} is already in ${toClass.name}.`);
   }
 
@@ -233,7 +238,8 @@ export async function transferStudentToClass(
   }
 
   // The access list the receiving class implies: its owner and accepted
-  // co-teachers. Set outright, so the old class's teachers drop off.
+  // co-teachers. Set outright on its records, so the old class's teachers
+  // drop off.
   const invitedTeacherIds = invitedTeacherIdsFor(toClass);
   const placement = {
     classId: toClassId,
@@ -241,17 +247,35 @@ export async function transferStudentToClass(
     invitedTeacherIds,
   };
 
+  // On the student themselves, every class they'll be in counts, the class
+  // they stay filed under first: what ilmTrack's syncStudentClasses works out.
+  const staying = enrolledIn.filter((id) => id !== fromClassId);
+  const stayingClasses = (await Promise.all(staying.map((id) => db.collection('classes').doc(id).get()))).filter((c) => c.exists);
+  const primary = stayingClasses.find((c) => c.id === student.classId);
+  const studentPlacement = {
+    classId: primary?.id ?? toClassId,
+    teacherId: primary ? (primary.data() as Class).teacherId : toClass.teacherId,
+    invitedTeacherIds: [
+      ...new Set([...invitedTeacherIds, ...stayingClasses.flatMap((c) => invitedTeacherIdsFor(c.data() as Class))]),
+    ],
+    ...(student.classIds || staying.length > 0
+      ? { classIds: [...new Set([primary?.id ?? toClassId, ...stayingClasses.map((c) => c.id), toClassId])] }
+      : {}),
+  };
+
   // ── 3. Re-point the history, before the student moves ───────────────────
-  // Queried by studentId, so this catches every record wherever it currently
-  // sits — including any left behind by an interrupted earlier run.
+  // Someone in one class: queried by studentId, so this catches every record
+  // wherever it sits. Someone also in others: only the class they're leaving.
+  // Both finish an interrupted earlier run.
   const moved: Record<string, number> = {};
   for (const collection of HISTORY_COLLECTIONS) {
-    const snap = await db.collection(collection).where('studentId', '==', studentId).get();
-    moved[collection] = snap.size;
+    const all = db.collection(collection).where('studentId', '==', studentId);
+    const { docs } = await (staying.length > 0 ? all.where('classId', '==', fromClassId) : all).get();
+    moved[collection] = docs.length;
 
-    for (let i = 0; i < snap.docs.length; i += BATCH_LIMIT) {
+    for (let i = 0; i < docs.length; i += BATCH_LIMIT) {
       const batch = db.batch();
-      for (const doc of snap.docs.slice(i, i + BATCH_LIMIT)) {
+      for (const doc of docs.slice(i, i + BATCH_LIMIT)) {
         batch.update(doc.ref, { ...placement, updatedAt: FieldValue.serverTimestamp() });
       }
       await batch.commit();
@@ -263,7 +287,8 @@ export async function transferStudentToClass(
     const fresh = await tx.get(studentRef);
     const current = fresh.data() as Student | undefined;
     if (!current) throw new TransferStudentError(`Student ${studentId} disappeared mid-transfer.`);
-    if (current.classId === toClassId) {
+    const enrolled = await tx.get(db.collection('enrollments').doc(`${studentId}_${toClassId}`));
+    if (enrolled.exists || current.classId === toClassId) {
       // A concurrent run already moved them; leave the counts to that run.
       throw new TransferStudentError(`${fullName(student)} is already in ${toClass.name}.`);
     }
@@ -272,28 +297,31 @@ export async function transferStudentToClass(
     // hence the ±1. Deriving them from a real count rather than incrementing
     // blindly means any existing drift is corrected here too.
     const [fromStudents, toStudents] = await Promise.all([
-      tx.get(db.collection('students').where('classId', '==', fromClassId)),
-      tx.get(db.collection('students').where('classId', '==', toClassId)),
+      studentIdsInClass(db, fromClassId, (q) => tx.get(q)),
+      studentIdsInClass(db, toClassId, (q) => tx.get(q)),
     ]);
 
-    const from = Math.max(0, fromStudents.size - 1);
-    const to = toStudents.size + 1;
+    const oldEnrolment = await tx.get(db.collection('enrollments').doc(`${studentId}_${fromClassId}`));
+    const quranMode = oldEnrolment.data()?.surahAyahMode as boolean | undefined;
 
-    tx.update(studentRef, { ...placement, updatedAt: FieldValue.serverTimestamp() });
+    const from = Math.max(0, fromStudents.length - 1);
+    const to = toStudents.length + 1;
+
+    tx.update(studentRef, { ...studentPlacement, updatedAt: FieldValue.serverTimestamp() });
 
     // Class membership lives in `enrollments` as well as on the student, so
-    // both move together or neither does. A transfer *moves* history, so the
-    // old enrolment is closed rather than kept — a student enrolled in two
-    // classes is a different act, done by enrolling them twice. Ids are
+    // both move together or neither does. Quran Mode goes with the student:
+    // it's how they work, and the receiving teacher can change it. Ids are
     // derived from student and class, matching the migration script and the
     // backfill trigger, so repeating this cannot create a second row.
-    tx.delete(db.collection('enrollments').doc(`${studentId}_${fromClassId}`));
+    if (oldEnrolment.exists) tx.delete(oldEnrolment.ref);
     tx.set(db.collection('enrollments').doc(`${studentId}_${toClassId}`), {
       studentId,
       classId: toClassId,
       active: true,
       joinedAt: FieldValue.serverTimestamp(),
       createdAt: FieldValue.serverTimestamp(),
+      ...(quranMode === undefined ? {} : { surahAyahMode: quranMode }),
     });
 
     if (fromClassSnap.exists) {

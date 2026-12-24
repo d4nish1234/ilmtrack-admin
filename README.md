@@ -220,9 +220,10 @@ then uploads each class's list here. One CSV per class, up to 200 students.
    (skipped), or what needs fixing. Nothing is saved.
 3. **Confirm.** A dialog says how many invite emails will go out, and warns
    when that's more than `INVITE_EMAILS_PER_DAY` (100, the Resend free plan).
-   The function then writes each student exactly as the app's
-   `createStudent()` does: the student, an invite per parent and an
-   enrolment. It sends the parents the app's invite email itself, through
+   The function then writes each student exactly as ilmTrack's
+   `addStudent` does: the student, an invite per parent and an
+   enrolment. A child the school already has, under the same name and a shared
+   parent, joins the class instead, with no new invite. It sends the parents the app's invite email itself, through
    Resend's batch endpoint (100 per request), because hundreds of separate
    sends at once would trip Resend's limit of 10 requests a second. The done
    screen says how many emails went out, and warns if some didn't.
@@ -293,17 +294,17 @@ ilmTrack account yet, use the mobile app's pending-invite flow.
 [`src/lib/actions/transfer-student.ts`](src/lib/actions/transfer-student.ts).
 Super-admin only, and both classes must pass `canSeeClass()`.
 
-The student's entire homework and attendance history moves with them: every
-record is re-pointed at the new class, so the receiving teacher sees the full
-file. **The class they leave loses them from past reports** — a report for last
+The homework and attendance the student has in the class they leave moves with
+them: every record is re-pointed at the new class, so the receiving teacher
+sees the full file. Any other class they're in keeps them, with its own
+records. **The class they leave loses them from past reports** — a report for last
 term will no longer match what it showed before the transfer. That is the
 school's decision; snapshot the old class's CSV first if you need the old
 figures to survive.
 
 There is no equivalent in the mobile app to mirror.
-`linkExistingStudentToClass()` *copies* the student into a second document
-with a new id, which leaves history behind and orphans pending parent invites.
-Moving keeps `studentId` stable, so parent links and `invites` need no
+Its Add Student puts a child in a second class while leaving them in the first.
+A transfer keeps `studentId` stable, so parent links and `invites` need no
 fixing — `onInviteAccepted` backfills by `studentId` alone.
 
 **Safe to run twice.** Every write sets an absolute value rather than mutating
@@ -321,8 +322,8 @@ byte-identical to what the app's Cloud Functions expect.
 
 ### The duplicate guard
 
-The app's copy feature means the same child can already exist as two student
-documents. Transferring one would leave the other behind, so the endpoint
+Until ilmTrack 1.17 the app copied a child into a second class, so the same
+child can exist as two student documents. Transferring one would leave the other behind, so the endpoint
 checks first and answers `409` with structured `blockers` and `warnings`:
 
 | | Condition | Behaviour |

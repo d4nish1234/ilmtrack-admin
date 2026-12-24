@@ -5,6 +5,7 @@ import { getAdminDb } from '@/lib/firebase-admin';
 import type { Session } from '@/lib/auth/session';
 import type { Attendance, Homework, Student } from '@/types';
 import { getVisibleClass } from './classes';
+import { studentsInClass } from './roster';
 import type { ReportRange } from '@/lib/reports/range';
 import {
   ATTENDANCE_COLUMNS,
@@ -55,8 +56,7 @@ export const REPORT_LABELS: Record<ReportKind, string> = {
 };
 
 async function fetchStudents(classId: string): Promise<Student[]> {
-  const snap = await getAdminDb().collection('students').where('classId', '==', classId).get();
-  return snap.docs.map((d) => ({ ...(d.data() as Student), id: d.id }));
+  return (await studentsInClass(getAdminDb(), classId)).map((d) => ({ ...(d.data() as Student), id: d.id }));
 }
 
 async function fetchAttendance(classId: string, range: ReportRange): Promise<Attendance[]> {

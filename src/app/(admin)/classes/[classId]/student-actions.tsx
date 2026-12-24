@@ -98,6 +98,7 @@ export default function StudentActions({
           {classes ? (
             classes.length > 0 ? (
               <TransferStudentForm
+              fromClassId={classId}
                 studentId={studentId}
                 studentName={studentName}
                 classes={classes}

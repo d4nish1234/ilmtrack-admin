@@ -4,6 +4,7 @@ import { cache } from 'react';
 import { getAdminDb } from '@/lib/firebase-admin';
 import type { Class, Organization, Student, User } from '@/types';
 import type { Session } from '@/lib/auth/session';
+import { studentsInClass } from './roster';
 
 /**
  * Read queries for the portal. Every function takes the caller's Session so
@@ -256,15 +257,10 @@ export async function getClassStudents(session: Session, classId: string): Promi
   const cls = await getVisibleClass(session, classId);
   if (!cls) return null;
 
-  // Selects only what the tab shows. Note this reads students.classId, while
-  // the app's roster now reads `enrollments`; see docs/differences-from-app.md.
-  const snap = await getAdminDb()
-    .collection('students')
-    .where('classId', '==', classId)
-    .select('firstName', 'lastName', 'parents')
-    .get();
+  // Only what the tab shows.
+  const students = await studentsInClass(getAdminDb(), classId, ['firstName', 'lastName', 'parents']);
 
-  return snap.docs
+  return students
     .map((d) => {
       const s = d.data() as Pick<Student, 'firstName' | 'lastName' | 'parents'>;
       return {

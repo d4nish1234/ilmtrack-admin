@@ -324,3 +324,41 @@ describe('validation', () => {
     expect(made.data()).toMatchObject({ studentId: STUDENT, classId: CLASS_B, active: true });
   });
 });
+
+describe('a student in several classes', () => {
+  const CLASS_C = 'class-c';
+  const enrol = (classId: string, extra = {}) =>
+    db.doc(`enrollments/${STUDENT}_${classId}`).set({ studentId: STUDENT, classId, active: true, ...extra });
+
+  beforeEach(async () => {
+    await db.doc(`classes/${CLASS_C}`).set({ name: 'Arabic', teacherId: 'owner-c', admins: [], studentCount: 1 });
+    await enrol(CLASS_A, { surahAyahMode: true });
+    await enrol(CLASS_C);
+    await db.doc(`students/${STUDENT}`).update({ classIds: [CLASS_A, CLASS_C], invitedTeacherIds: [OWNER_A, 'owner-c'] });
+    await db.doc('homework/hw-c').set({ studentId: STUDENT, classId: CLASS_C, teacherId: 'owner-c', invitedTeacherIds: ['owner-c'] });
+  });
+
+  it('moves only the class being left', async () => {
+    const result = await transfer({ fromClassId: CLASS_A });
+    expect(result.moved).toEqual({ homework: 3, attendance: 3 });
+    expect((await db.doc('homework/hw-c').get()).data()).toMatchObject({ classId: CLASS_C, invitedTeacherIds: ['owner-c'] });
+    const s = (await db.doc(`students/${STUDENT}`).get()).data()!;
+    expect(s.classIds.sort()).toEqual([CLASS_B, CLASS_C]);
+    expect(s.invitedTeacherIds.sort()).toEqual([CO_B, OWNER_B, 'owner-c'].sort());
+    expect((await db.doc(`enrollments/${STUDENT}_${CLASS_B}`).get()).data()).toMatchObject({ surahAyahMode: true });
+    expect((await db.doc(`enrollments/${STUDENT}_${CLASS_C}`).get()).exists).toBe(true);
+    expect(result.studentCounts).toEqual({ from: 1, to: 1 });
+  });
+
+  it('can move out of the class they are not filed under', async () => {
+    const result = await transfer({ fromClassId: CLASS_C });
+    expect(result.moved).toEqual({ homework: 1, attendance: 0 });
+    const s = (await db.doc(`students/${STUDENT}`).get()).data()!;
+    expect(s).toMatchObject({ classId: CLASS_A, teacherId: OWNER_A, classIds: [CLASS_A, CLASS_B] });
+  });
+
+  it('refuses a class they are already in, or are not in', async () => {
+    await expect(transfer({ fromClassId: CLASS_A, toClassId: CLASS_C })).rejects.toThrow(/already in/);
+    await expect(transfer({ fromClassId: CLASS_B, toClassId: CLASS_C })).rejects.toThrow(/not in that class/);
+  });
+});

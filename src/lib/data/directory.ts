@@ -52,11 +52,12 @@ export async function loadDirectory(): Promise<Directory> {
   const db = getAdminDb();
   // Only the fields the directory shows: a student or class document carries
   // much more (access arrays, settings) that would otherwise be sent too.
-  const [usersSnap, studentsSnap, classesSnap, orgsSnap] = await Promise.all([
+  const [usersSnap, studentsSnap, classesSnap, orgsSnap, enrolledSnap] = await Promise.all([
     db.collection('users').select('firstName', 'lastName', 'email', 'role').get(),
     db.collection('students').select('firstName', 'lastName', 'classId', 'parents', 'parentUserIds').get(),
     db.collection('classes').select('name', 'orgId', 'teacherId', 'admins').get(),
     db.collection('organizations').select('name', 'memberUserIds').get(),
+    db.collection('enrollments').where('active', '==', true).select('studentId', 'classId').get(),
   ]);
 
   const classes = new Map(
@@ -72,6 +73,17 @@ export async function loadDirectory(): Promise<Directory> {
     const orgId = classId ? classes.get(classId)?.orgId : undefined;
     return orgId ? [orgId] : [];
   };
+
+  /** student -> every class they're in (classId alone names only one). */
+  const classesOf = new Map<string, Set<string>>();
+  const file = (studentId: string, classId?: string) => {
+    if (classId) classesOf.set(studentId, (classesOf.get(studentId) ?? new Set()).add(classId));
+  };
+  for (const d of studentsSnap.docs) file(d.id, (d.data() as Student).classId);
+  for (const d of enrolledSnap.docs) file(d.get('studentId'), d.get('classId'));
+  const orgsOfStudent = (studentId: string) => [
+    ...new Set([...(classesOf.get(studentId) ?? [])].flatMap((id) => orgOfClass(id))),
+  ];
 
   /** uid -> organizations they administer, from the org documents. */
   const adminOf = new Map<string, string[]>();
@@ -134,7 +146,7 @@ export async function loadDirectory(): Promise<Directory> {
       roles,
       orgIds: [
         ...new Set([...administers, ...taught.flatMap((c) => orgOfClass(c.id)),
-          ...children.flatMap((s) => orgOfClass(s.classId))]),
+          ...children.flatMap((s) => orgsOfStudent(s.id))]),
       ],
       detail: detail || '—',
     });
@@ -142,16 +154,16 @@ export async function loadDirectory(): Promise<Directory> {
 
   for (const d of studentsSnap.docs) {
     const s = d.data() as Student;
-    const cls = s.classId ? classes.get(s.classId) : undefined;
+    const inClasses = [...(classesOf.get(d.id) ?? [])].flatMap((id) => classes.get(id)?.name ?? []);
     rows.push({
       kind: 'student',
       id: d.id,
       name: displayName(s.firstName, s.lastName),
       email: null,
       roles: ['student'],
-      orgIds: orgOfClass(s.classId),
+      orgIds: orgsOfStudent(d.id),
       detail: [
-        cls ? `in ${cls.name}` : 'in no class',
+        inClasses.length > 0 ? `in ${inClasses.join(', ')}` : 'in no class',
         (s.parents || []).length > 0 &&
           `parents ${(s.parents || []).map((p) => p.email).join(', ')}`,
       ]
